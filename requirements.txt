@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────
+#  AI Attendance Tracking System
+#  requirements.txt
+# ─────────────────────────────────────────
+
+# Web framework
+flask>=3.0.0
+werkzeug>=3.0.0
+
+# Computer vision
+opencv-python>=4.9.0.80
+
+# Face recognition (DeepFace pulls in TensorFlow/PyTorch automatically)
+deepface>=0.0.93
+tf-keras>=2.16.0          # required by newer DeepFace versions
+
+# Scientific stack
+numpy>=1.26.0
+pandas>=2.2.0             # used internally by DeepFace
+
+# Image processing
+Pillow>=10.2.0
+
+# MySQL support (optional – only needed when DATABASE_TYPE = "mysql")
+# mysql-connector-python>=8.3.0
+
+# Utilities
+tqdm>=4.66.0              # progress bars (DeepFace model downloads)
+requests>=2.31.0

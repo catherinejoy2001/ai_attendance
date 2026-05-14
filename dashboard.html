@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Attendance Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117; --bg2: #161b27; --bg3: #1e2435;
+    --border: rgba(255,255,255,0.07);
+    --text: #e8eaf6; --muted: #7b82a0; --accent: #5b6af5;
+    --green: #22c55e; --yellow: #f59e0b; --red: #ef4444;
+    --teal: #14b8a6; --purple: #a855f7;
+    --font: 'Courier New', monospace;
+  }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg2);
+  }
+  .logo { font-size: 13px; letter-spacing: 0.15em; color: var(--accent); text-transform: uppercase; }
+  .logo span { color: var(--text); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+    display: inline-block; margin-right: 6px; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .header-right { font-size: 12px; color: var(--muted); display: flex; gap: 20px; align-items: center; }
+  .badge { padding: 3px 8px; border-radius: 4px; font-size: 11px; letter-spacing: 0.05em; }
+  .badge-green { background: rgba(34,197,94,.15); color: var(--green); }
+  .badge-amber { background: rgba(245,158,11,.15); color: var(--yellow); }
+  .badge-red { background: rgba(239,68,68,.15); color: var(--red); }
+
+  .main { display: grid; grid-template-columns: 280px 1fr; height: calc(100vh - 53px); }
+
+  /* Sidebar */
+  .sidebar { background: var(--bg2); border-right: 1px solid var(--border); padding: 20px; overflow-y: auto; }
+  .sidebar h3 { font-size: 10px; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; }
+  .camera-card {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px; margin-bottom: 8px; cursor: pointer; transition: border-color .2s;
+  }
+  .camera-card:hover { border-color: var(--accent); }
+  .camera-card.active { border-color: var(--accent); }
+  .camera-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .camera-meta { font-size: 11px; color: var(--muted); }
+  .camera-status { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .btn { padding: 7px 14px; border-radius: 5px; font-size: 12px; font-family: var(--font);
+    cursor: pointer; border: 1px solid var(--border); letter-spacing: 0.05em; transition: all .2s; }
+  .btn-accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-accent:hover { opacity: .85; }
+  .btn-danger { background: transparent; color: var(--red); border-color: rgba(239,68,68,.4); }
+  .btn-danger:hover { background: rgba(239,68,68,.1); }
+  .btn-sm { padding: 4px 10px; font-size: 11px; }
+  .btn-full { width: 100%; margin-top: 6px; }
+
+  /* Stats bar */
+  .content { display: flex; flex-direction: column; overflow: hidden; }
+  .stats-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--border); background: var(--bg2);
+  }
+  .stat { padding: 14px 20px; border-right: 1px solid var(--border); }
+  .stat:last-child { border-right: none; }
+  .stat-label { font-size: 10px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+  .stat-value { font-size: 22px; font-weight: 700; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.yellow { color: var(--yellow); }
+  .stat-value.purple { color: var(--purple); }
+
+  /* Log stream */
+  .log-area { flex: 1; display: grid; grid-template-rows: 1fr 1fr; overflow: hidden; }
+  .panel { display: flex; flex-direction: column; overflow: hidden; border-bottom: 1px solid var(--border); }
+  .panel-header {
+    padding: 10px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase;
+    background: var(--bg2);
+  }
+  .panel-header span { color: var(--text); }
+  .log-stream { flex: 1; overflow-y: auto; padding: 12px 20px; font-size: 12px; line-height: 1.8; }
+  .log-line { display: flex; gap: 10px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.03); }
+  .log-time { color: var(--muted); min-width: 80px; }
+  .log-cam { color: var(--accent); min-width: 70px; }
+  .log-msg { flex: 1; }
+  .log-msg.ok { color: var(--green); }
+  .log-msg.warn { color: var(--yellow); }
+  .log-msg.err { color: var(--red); }
+  .log-msg.info { color: var(--teal); }
+
+  /* Attendance table */
+  .table-wrap { flex: 1; overflow-y: auto; padding: 16px 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th {
+    text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border);
+    font-size: 10px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  tbody tr { border-bottom: 1px solid rgba(255,255,255,.03); transition: background .1s; }
+  tbody tr:hover { background: rgba(91,106,245,.06); }
+  tbody td { padding: 9px 12px; }
+  .emp-id { color: var(--muted); font-size: 11px; }
+  .emp-name { font-weight: 600; font-size: 13px; }
+  .dept { color: var(--muted); font-size: 11px; }
+  .time-in { color: var(--green); }
+  .cam-tag { padding: 2px 7px; border-radius: 3px; background: rgba(91,106,245,.15); color: var(--accent); font-size: 10px; }
+
+  /* API panel */
+  .api-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+  .api-endpoint {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 5px;
+    padding: 10px 12px; font-size: 11px;
+  }
+  .api-method { font-size: 10px; padding: 2px 6px; border-radius: 3px; margin-right: 6px; }
+  .get { background: rgba(20,184,166,.15); color: var(--teal); }
+  .post { background: rgba(168,85,247,.15); color: var(--purple); }
+  .api-path { color: var(--text); }
+  .api-desc { color: var(--muted); margin-top: 4px; }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">AI<span>Attend</span> — v1.0</div>
+  <div class="header-right">
+    <span><span class="status-dot"></span>System online</span>
+    <span id="live-time"></span>
+    <span class="badge badge-green">RTSP Active</span>
+  </div>
+</header>
+
+<div class="main">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <h3>Cameras</h3>
+    <div id="camera-list"></div>
+
+    <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
+      <h3>Quick Register</h3>
+      <input id="reg-id" placeholder="Employee ID" style="width:100%;padding:7px 10px;margin-bottom:6px;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;font-family:var(--font);font-size:12px">
+      <input id="reg-name" placeholder="Full Name" style="width:100%;padding:7px 10px;margin-bottom:6px;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;font-family:var(--font);font-size:12px">
+      <button class="btn btn-accent btn-full" onclick="registerDemo()">Register Employee ↗</button>
+    </div>
+
+    <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
+      <h3>API Reference</h3>
+      <div class="api-grid">
+        <div class="api-endpoint"><span class="api-method post">POST</span><span class="api-path">/register_employee</span><div class="api-desc">Add new employee + face</div></div>
+        <div class="api-endpoint"><span class="api-method post">POST</span><span class="api-path">/start_camera</span><div class="api-desc">Start RTSP stream</div></div>
+        <div class="api-endpoint"><span class="api-method post">POST</span><span class="api-path">/stop_camera</span><div class="api-desc">Stop camera stream</div></div>
+        <div class="api-endpoint"><span class="api-method get">GET</span><span class="api-path">/attendance_today</span><div class="api-desc">Today's records</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main content -->
+  <div class="content">
+    <!-- Stats -->
+    <div class="stats-bar">
+      <div class="stat">
+        <div class="stat-label">Present Today</div>
+        <div class="stat-value green" id="stat-present">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Total Employees</div>
+        <div class="stat-value" id="stat-total">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Unknown Faces</div>
+        <div class="stat-value yellow" id="stat-unknown">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Active Cameras</div>
+        <div class="stat-value purple" id="stat-cameras">0</div>
+      </div>
+    </div>
+
+    <!-- Log + table split -->
+    <div class="log-area">
+      <!-- Live log stream -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>Live Detection Log</span>
+          <span id="log-count">0 events</span>
+        </div>
+        <div class="log-stream" id="log-stream"></div>
+      </div>
+
+      <!-- Today's attendance -->
+      <div class="panel" style="border-bottom: none;">
+        <div class="panel-header">
+          <span>Attendance — <span id="today-date"></span></span>
+          <span id="attendance-count">0 records</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Department</th>
+                <th>Time In</th>
+                <th>Camera</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="attendance-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:5000';
+let logCount = 0;
+let unknownCount = 0;
+
+// ── Sample data for demo (replace with real API calls) ──────────────────────
+const DEMO_CAMERAS = [
+  { id: 'cam_01', name: 'Main Entrance', url: 'rtsp://...', running: true,  frames: 4821 },
+  { id: 'cam_02', name: 'Side Door',     url: 'rtsp://...', running: true,  frames: 3102 },
+  { id: 'cam_03', name: 'Lobby',         url: 'rtsp://...', running: false, frames: 0    },
+];
+
+const DEMO_ATTENDANCE = [
+  { emp_id: 'EMP001', name: 'Priya Sharma',   department: 'Engineering', time_in: '08:52:14', camera_id: 'cam_01' },
+  { emp_id: 'EMP002', name: 'Rajan Mehta',    department: 'Design',      time_in: '09:03:47', camera_id: 'cam_02' },
+  { emp_id: 'EMP003', name: 'Anitha Reddy',   department: 'Engineering', time_in: '09:11:05', camera_id: 'cam_01' },
+  { emp_id: 'EMP004', name: 'Vikram Nair',    department: 'HR',          time_in: '09:22:31', camera_id: 'cam_01' },
+  { emp_id: 'EMP005', name: 'Sunita Kulkarni',department: 'Finance',     time_in: '09:35:58', camera_id: 'cam_02' },
+];
+
+const LOG_EVENTS = [
+  { cam: 'cam_01', msg: 'Detected: Priya Sharma → Marked Present',   type: 'ok',   ts: '08:52:14' },
+  { cam: 'cam_02', msg: 'Detected: Rajan Mehta → Marked Present',    type: 'ok',   ts: '09:03:47' },
+  { cam: 'cam_01', msg: 'Unknown face detected → saved to disk',      type: 'warn', ts: '09:08:22' },
+  { cam: 'cam_01', msg: 'Detected: Anitha Reddy → Marked Present',   type: 'ok',   ts: '09:11:05' },
+  { cam: 'cam_01', msg: 'Detected: Vikram Nair → Marked Present',    type: 'ok',   ts: '09:22:31' },
+  { cam: 'cam_01', msg: 'Detected: Priya Sharma → Already Marked',   type: 'info', ts: '09:28:04' },
+  { cam: 'cam_02', msg: 'Detected: Sunita Kulkarni → Marked Present',type: 'ok',   ts: '09:35:58' },
+  { cam: 'cam_03', msg: 'Camera disconnected — reconnecting...',      type: 'err',  ts: '09:40:12' },
+  { cam: 'cam_01', msg: 'Unknown face detected → saved to disk',      type: 'warn', ts: '09:44:51' },
+];
+
+// ── Clock ───────────────────────────────────────────────────────────────────
+function updateClock() {
+  document.getElementById('live-time').textContent =
+    new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Date ────────────────────────────────────────────────────────────────────
+document.getElementById('today-date').textContent =
+  new Date().toLocaleDateString('en-IN', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+
+// ── Render cameras ──────────────────────────────────────────────────────────
+function renderCameras(cameras) {
+  const el = document.getElementById('camera-list');
+  el.innerHTML = '';
+  let active = 0;
+  cameras.forEach(cam => {
+    if (cam.running) active++;
+    el.innerHTML += `
+      <div class="camera-card ${cam.running ? 'active' : ''}">
+        <div class="camera-name">${cam.name}</div>
+        <div class="camera-meta">${cam.id} · ${cam.frames.toLocaleString()} frames</div>
+        <div class="camera-status">
+          <span class="badge ${cam.running ? 'badge-green' : 'badge-red'}">${cam.running ? 'LIVE' : 'OFFLINE'}</span>
+          <button class="btn btn-sm ${cam.running ? 'btn-danger' : 'btn-accent'}"
+            onclick="toggleCamera('${cam.id}', ${cam.running})">
+            ${cam.running ? 'Stop' : 'Start'}
+          </button>
+        </div>
+      </div>`;
+  });
+  document.getElementById('stat-cameras').textContent = active;
+}
+
+// ── Render attendance ───────────────────────────────────────────────────────
+function renderAttendance(records) {
+  const tbody = document.getElementById('attendance-tbody');
+  tbody.innerHTML = '';
+  records.forEach(r => {
+    tbody.innerHTML += `
+      <tr>
+        <td>
+          <div class="emp-id">${r.emp_id}</div>
+          <div class="emp-name">${r.name}</div>
+        </td>
+        <td class="dept">${r.department}</td>
+        <td class="time-in">${r.time_in}</td>
+        <td><span class="cam-tag">${r.camera_id}</span></td>
+        <td><span class="badge badge-green">PRESENT</span></td>
+      </tr>`;
+  });
+  document.getElementById('stat-present').textContent = records.length;
+  document.getElementById('attendance-count').textContent = `${records.length} records`;
+}
+
+// ── Append log line ─────────────────────────────────────────────────────────
+function appendLog(event) {
+  logCount++;
+  const stream = document.getElementById('log-stream');
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `
+    <span class="log-time">${event.ts}</span>
+    <span class="log-cam">[${event.cam}]</span>
+    <span class="log-msg ${event.type}">${event.msg}</span>`;
+  stream.appendChild(line);
+  stream.scrollTop = stream.scrollHeight;
+  document.getElementById('log-count').textContent = `${logCount} events`;
+  if (event.type === 'warn') unknownCount++;
+  document.getElementById('stat-unknown').textContent = unknownCount;
+}
+
+// ── Camera toggle (demo) ─────────────────────────────────────────────────────
+function toggleCamera(id, running) {
+  appendLog({
+    cam: id,
+    msg: running ? `Camera stop requested via API` : `Camera start requested via API`,
+    type: 'info',
+    ts: new Date().toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',second:'2-digit'})
+  });
+}
+
+// ── Register demo ────────────────────────────────────────────────────────────
+function registerDemo() {
+  const id = document.getElementById('reg-id').value.trim();
+  const name = document.getElementById('reg-name').value.trim();
+  if (!id || !name) return;
+  appendLog({ cam: 'API', msg: `POST /register_employee → ${name} (${id}) registered`, type: 'ok',
+    ts: new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) });
+  document.getElementById('reg-id').value = '';
+  document.getElementById('reg-name').value = '';
+  const total = parseInt(document.getElementById('stat-total').textContent) + 1;
+  document.getElementById('stat-total').textContent = total;
+}
+
+// ── Initial render ───────────────────────────────────────────────────────────
+renderCameras(DEMO_CAMERAS);
+renderAttendance(DEMO_ATTENDANCE);
+document.getElementById('stat-total').textContent = 12;
+
+// Stream log events with delays for demo effect
+LOG_EVENTS.forEach((ev, i) => {
+  setTimeout(() => appendLog(ev), 600 + i * 700);
+});
+
+// Simulate live events after demo logs
+setTimeout(() => {
+  setInterval(() => {
+    const names = ['Priya Sharma', 'Rajan Mehta', 'Anitha Reddy'];
+    const cams = ['cam_01', 'cam_02'];
+    const name = names[Math.floor(Math.random() * names.length)];
+    const cam = cams[Math.floor(Math.random() * cams.length)];
+    appendLog({
+      cam, type: 'info',
+      msg: `Detected: ${name} → Already Marked`,
+      ts: new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})
+    });
+  }, 8000);
+}, LOG_EVENTS.length * 700 + 1500);
+</script>
+</body>
+</html>
